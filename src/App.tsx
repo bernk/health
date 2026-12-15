@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase, supabaseConfigured } from './lib/supabase.ts';
-import { cachedData, clearCache, deleteDraw, loadData, setGoal, type RawData } from './lib/data.ts';
+import { AuthError, cachedData, checkSession, deleteDraw, loadData, logout, setGoal, type RawData } from './lib/data.ts';
 import { buildDataset } from './lib/model.ts';
 import { Login } from './components/Login.tsx';
 import { Overview } from './components/Overview.tsx';
@@ -17,7 +15,7 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
 ];
 
 export function App() {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [session, setSession] = useState<boolean | undefined>(undefined);
   const [raw, setRaw] = useState<RawData | null>(() => cachedData());
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -25,10 +23,8 @@ export function App() {
   const [detail, setDetail] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!supabaseConfigured) return;
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+    // Offline with cached data: show it rather than a login screen.
+    checkSession().then(setSession).catch(() => setSession(cachedData() ? true : false));
   }, []);
 
   const refresh = useCallback(async () => {
@@ -37,7 +33,8 @@ export function App() {
       setRaw(await loadData());
       setError(null);
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof AuthError) setSession(false);
+      else setError((e as Error).message);
     }
     setLoading(false);
   }, []);
@@ -52,23 +49,13 @@ export function App() {
 
   const ds = useMemo(() => (raw ? buildDataset(raw.draws, raw.results, raw.goals) : null), [raw]);
 
-  if (!supabaseConfigured) {
-    return (
-      <div className="login">
-        <div className="card login-card">
-          <h1>Labs</h1>
-          <p className="muted">Supabase isn't configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY and redeploy.</p>
-        </div>
-      </div>
-    );
-  }
   if (session === undefined) return <div className="splash" />;
-  if (!session) return <Login />;
+  if (!session) return <Login onSignedIn={() => setSession(true)} />;
 
   const signOut = async () => {
-    clearCache();
+    await logout().catch(() => {});
     setRaw(null);
-    await supabase.auth.signOut();
+    setSession(false);
   };
 
   const nav = (

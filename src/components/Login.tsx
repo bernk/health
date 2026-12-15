@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { supabase } from '../lib/supabase.ts';
+import { login } from '../lib/data.ts';
 
-export function Login() {
-  const [email, setEmail] = useState('');
+export function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [password, setPassword] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -11,8 +10,12 @@ export function Login() {
     e.preventDefault();
     setBusy(true);
     setErr(null);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) setErr(error.message);
+    try {
+      await login(password);
+      onSignedIn();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
     setBusy(false);
   };
 
@@ -21,9 +24,11 @@ export function Login() {
       <form className="card login-card" onSubmit={submit}>
         <img src="/icons/icon-192.png" alt="" className="login-icon" />
         <h1>Labs</h1>
-        <p className="muted">Sign in to see your results.</p>
-        <input type="email" autoComplete="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <input type="password" autoComplete="current-password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <p className="muted">Enter your password to see your results.</p>
+        {/* Hidden username helps iOS Keychain save and fill the password. */}
+        <input type="text" name="username" autoComplete="username" value="labs" readOnly hidden />
+        <input type="password" name="password" autoComplete="current-password" placeholder="Password" value={password}
+          onChange={(e) => setPassword(e.target.value)} required autoFocus />
         {err && <p className="text-bad small">{err}</p>}
         <button className="btn btn-primary wide" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>

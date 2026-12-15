@@ -18,12 +18,12 @@ export function ImportView({ onSaved }: { onSaved: () => Promise<void> }) {
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const pick = async (files: FileList | null) => {
-    if (!files?.length) return;
+  const pick = async (files: File[]) => {
+    if (!files.length) return;
     setBusy(true);
     const pdfjs = await loadPdfJs();
     const out: Item[] = [];
-    for (const f of Array.from(files)) {
+    for (const f of files) {
       try {
         const lines = await pdfToLines(await f.arrayBuffer(), pdfjs);
         const parsed = parseReport(lines);
@@ -67,7 +67,7 @@ export function ImportView({ onSaved }: { onSaved: () => Promise<void> }) {
         </p>
         <label className="btn btn-primary file-btn">
           {busy && !items.length ? 'Reading…' : 'Choose PDFs'}
-          <input type="file" accept="application/pdf,.pdf" multiple onChange={(e) => { pick(e.target.files); e.target.value = ''; }} />
+          <input type="file" accept="application/pdf,.pdf" multiple onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ''; pick(fs); }} />
         </label>
       </section>
 

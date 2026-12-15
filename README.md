@@ -6,53 +6,42 @@ history chart for every test. It is a PWA tuned for iOS Safari, so it can be add
 an app.
 
 - **Frontend:** Vite + React + TypeScript, no UI framework. Hosted on Vercel.
-- **Data:** Supabase (Postgres + Auth). Row level security keeps each user's rows private.
+- **API:** one Vercel Function (`api/index.ts`) talking to Postgres.
+- **Data:** Neon Postgres. Tables are created automatically on first use (reference copy in `db/schema.sql`).
+- **Login:** a single password (`APP_PASSWORD`) that sets a signed, HttpOnly session cookie for 180 days.
 - **Import:** PDF lab reports (LifeLabs and BC hospital labs) are parsed in the browser with pdf.js; only the
   extracted results are stored.
 
 ## Set up
 
-### 1. Supabase
+1. **Vercel:** *Add New → Project* and import this repository. The Vite preset is detected automatically.
+2. **Neon:** in the Vercel project, open *Storage → Create Database → Neon* and connect it to the project. This sets
+   `DATABASE_URL` for you. (Or create a project at [neon.tech](https://console.neon.tech) and add its pooled
+   connection string as `DATABASE_URL`.)
+3. **Password:** add an environment variable `APP_PASSWORD` with the password you want to unlock the app with.
+4. **Redeploy** so the new variables take effect.
+5. **Load your results:** open the app, sign in, go to **Import** and pick your PDF reports (several at once is
+   fine). Importing the same report again replaces it. Alternatively generate SQL and run it in the Neon SQL editor
+   after opening the app once:
 
-1. Create a project at [supabase.com](https://supabase.com/dashboard).
-2. In **SQL Editor**, run [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql).
-3. In **Authentication → Users → Add user → Create new user**, create your login (tick *Auto confirm user*).
-4. In **Authentication → Sign In / Providers**, turn off *Allow new users to sign up* so nobody else can register.
-5. From **Project Settings → API** (or the **Connect** button), copy the project URL and the publishable (anon) key.
+   ```sh
+   npm install
+   node scripts/make-seed.mts ~/path/to/reports/*.pdf > seed.sql
+   ```
 
-### 2. Vercel
+   Seed files contain personal health data. They are git-ignored; keep them out of the repository.
 
-1. **Add New → Project**, import this GitHub repository. The Vite preset is detected automatically.
-2. Add environment variables:
-   - `VITE_SUPABASE_URL` = your project URL
-   - `VITE_SUPABASE_PUBLISHABLE_KEY` = your publishable / anon key
-3. Deploy.
+6. **Add to Home Screen (iPhone):** open the deployed URL in Safari → Share → **Add to Home Screen**, then sign in
+   once inside the installed app (it has its own storage, separate from Safari).
 
-### 3. Load your results
-
-Open the app, sign in, go to **Import** and pick your PDF reports (several at once is fine). Importing the same report
-again replaces it, so duplicates are harmless.
-
-Alternatively, generate a SQL seed locally and paste it into the SQL editor:
-
-```sh
-npm install
-node scripts/make-seed.mts ~/path/to/reports/*.pdf > seed.sql
-```
-
-Seed files contain personal health data. They are git-ignored; keep them out of the repository.
-
-### 4. Add to Home Screen (iPhone)
-
-Open the deployed URL in Safari → Share → **Add to Home Screen**. Sign in once inside the installed app (it has its
-own storage, separate from Safari).
+Changing `APP_PASSWORD` signs out every device.
 
 ## Develop
 
 ```sh
-cp .env.example .env.local   # fill in your Supabase values
+cp .env.example .env         # DATABASE_URL + APP_PASSWORD
 npm install
-npm run dev
+npx vercel dev               # runs the Vite app and the API together
 npm test                     # parser tests
 npm run icons                # regenerate PNG icons (needs Playwright)
 ```
@@ -65,4 +54,5 @@ npm run icons                # regenerate PNG icons (needs Playwright)
 - `src/lib/parse.ts` turns report text into results; `src/lib/pdf.ts` rebuilds text lines from a PDF with pdf.js.
 - Change badges are green when the change is in the better direction (down for LDL, up for HDL) and orange when it
   isn't. For tests where only the range matters, they're orange only when the latest value is out of range.
+- `api/index.ts` serves `/api/session`, `/api/login`, `/api/logout`, `/api/data`, `/api/draws` and `/api/goals`.
 - The last loaded data is cached on the device, so the app opens instantly and works offline.
